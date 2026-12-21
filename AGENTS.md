@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Use a Kazakh-first single-page SEZIM showcase with section anchors; prototype tools live in reusable components to keep demonstrations separate from real services.
+- Store enquiries through validated server functions in a private Lovable Cloud table; keep product concepts and hardware demonstrations explicitly labeled.
