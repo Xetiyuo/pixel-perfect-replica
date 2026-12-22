@@ -32,3 +32,5 @@ use the editor.
 ## Project architecture
 - Use a Kazakh-first single-page SEZIM showcase with section anchors; prototype tools live in reusable components to keep demonstrations separate from real services.
 - Store enquiries through validated server functions in a private Lovable Cloud table; keep product concepts and hardware demonstrations explicitly labeled.
+
+- Keep AI model calls in authenticated server functions using the Gateway SDK; the shared root auth context drives account controls. This prevents client credential exposure and stale sign-in UI.

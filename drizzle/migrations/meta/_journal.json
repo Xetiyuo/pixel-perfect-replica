@@ -8,6 +8,13 @@
       "when": 1797873536786,
       "tag": "0000_sezim_contact_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797930954428,
+      "tag": "0001_private_sezim_profiles",
+      "breakpoints": true
     }
   ]
 }

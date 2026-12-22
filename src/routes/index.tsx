@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -53,6 +53,9 @@ import {
 } from "@/components/sezim-demos";
 import { sendContact } from "@/lib/contact.functions";
 import { contactSchema } from "@/lib/contact-schema";
+import { AuthPanel, useSezimAuth } from "@/components/sezim-auth";
+import { ProfilePanel } from "@/components/sezim-profile";
+import { supabase } from "@/integrations/supabase/client";
 import eco from "@/assets/eco.asset.json";
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -90,6 +93,8 @@ function Brand() {
   );
 }
 function Sezim() {
+  const { user, loading: authLoading } = useSezimAuth();
+  const queryClient = useQueryClient();
   const [lang, setLang] = useState<Lang>("kz");
   const t = (w: Words) => text(lang, w);
   const [ready, setReady] = useState(false);
@@ -106,6 +111,12 @@ function Sezim() {
   const [notice, setNotice] = useState("");
   useEffect(() => {
     setReady(true);
+    try {
+      const saved = localStorage.getItem("sezim-theme");
+      setLight(
+        saved ? saved === "light" : window.matchMedia("(prefers-color-scheme: light)").matches,
+      );
+    } catch {}
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
   useEffect(() => {
@@ -115,6 +126,33 @@ function Sezim() {
     document.documentElement.classList.toggle("reduce-motion", reduced);
     document.documentElement.style.fontSize = 16 + size * 2 + "px";
   }, [lang, light, contrast, reduced, size]);
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      localStorage.setItem("sezim-theme", light ? "light" : "dark");
+    } catch {}
+  }, [light, ready]);
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) {
+            entry.target.classList.add("motion-enter");
+            observer.unobserve(entry.target);
+          }
+      },
+      { threshold: 0.08 },
+    );
+    document.querySelectorAll("main > section, .device-card").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    setModal(null);
+  }
   const nav: [string, Words][] = [
     ["home", ["Басты бет", "Главная", "Home"]],
     ["devices", ["Құрылғылар", "Устройства", "Devices"]],
@@ -123,6 +161,10 @@ function Sezim() {
     ["pricing", ["Бағалар", "Цены", "Pricing"]],
     ["contact", ["Байланыс", "Контакты", "Contact"]],
   ];
+  useEffect(() => {
+    if (user && modal === "login") setModal("profile");
+    if (!user && modal === "profile") setModal("login");
+  }, [user, modal]);
   const selected = products[device]!;
   const contact = useServerFn(sendContact);
   const mutation = useMutation({
@@ -310,8 +352,24 @@ function Sezim() {
                 </button>
               ))}
             </div>
-            <button className="login-button" onClick={() => setModal("login")}>
-              {t(["Кіру", "Войти", "Log in"])}
+            <button
+              className="icon-button theme-toggle"
+              aria-label={t(
+                light
+                  ? ["Қараңғы режим", "Тёмная тема", "Dark mode"]
+                  : ["Жарық режим", "Светлая тема", "Light mode"],
+              )}
+              aria-pressed={light}
+              onClick={() => setLight(!light)}
+            >
+              {light ? <Moon size={19} /> : <Sun size={19} />}
+            </button>
+            <button
+              className="login-button"
+              disabled={authLoading}
+              onClick={() => setModal(user ? "profile" : "login")}
+            >
+              {t(user ? ["Профиль", "Профиль", "Profile"] : ["Кіру", "Войти", "Log in"])}
               <ArrowUpRight size={15} />
             </button>
             <button className="button small header-app" onClick={openApp}>
@@ -691,9 +749,9 @@ function Sezim() {
                 "A little demo. A world of possibilities.",
               ],
               [
-                "Болашақтағы мүмкіндіктерді бүгін сезініңіз. Төмендегі құралдар — нақты AI емес, интерактивті демонстрациялар.",
-                "Ощутите возможности будущего сегодня. Эти инструменты — интерактивные демонстрации, не настоящий AI.",
-                "Experience what’s possible. These are interactive demonstrations, not connected AI services.",
+                "Аккаунтқа кіріп, AI-мен сөйлесіңіз, мәтін аударыңыз және суретті сипаттаңыз.",
+                "Войдите, чтобы общаться с AI, переводить текст и получать описания изображений.",
+                "Sign in to chat with AI, translate text and describe images.",
               ],
             )}
             <div className="demo-tabs" role="tablist" aria-label="Interactive demos">
@@ -755,9 +813,9 @@ function Sezim() {
                 <span className="fineprint">
                   <ShieldCheck size={15} />
                   {t([
-                    "Демо деректер. Нақты қызмет емес.",
-                    "Демо-данные. Не реальный сервис.",
-                    "Sample data. Not a live service.",
+                    "AI қателесуі мүмкін. Маңызды ақпаратты тексеріңіз.",
+                    "AI может ошибаться. Проверяйте важную информацию.",
+                    "AI can make mistakes. Check important information.",
                   ])}
                 </span>
               </div>
@@ -1147,7 +1205,7 @@ function Sezim() {
                 ? "SEZIM APP"
                 : modal === "privacy"
                   ? t(["Құпиялық туралы", "О конфиденциальности", "Privacy information"])
-                  : modal === "login"
+                  : modal === "login" || modal === "profile"
                     ? t(["SEZIM аккаунты", "Аккаунт SEZIM", "SEZIM account"])
                     : "SEZIM Premium"}
           </DialogTitle>
@@ -1158,7 +1216,11 @@ function Sezim() {
               "SEZIM AI · Inclusive technology",
             ])}
           </DialogDescription>
-          {modal === "device" ? (
+          {modal === "login" ? (
+            <AuthPanel lang={lang} />
+          ) : modal === "profile" ? (
+            <ProfilePanel lang={lang} onSignOut={signOut} />
+          ) : modal === "device" ? (
             <>
               <img className="modal-product" src={selected.image} alt={selected.name} />
               <p>{t(selected.description)}</p>
@@ -1316,9 +1378,9 @@ function Sezim() {
               </p>
               <p>
                 {t([
-                  "AI чаттары мен карта демо нүктелері осы сессияда ғана болады. Камера суреттері құрылғыңызда қалады және AI қызметіне жіберілмейді.",
-                  "AI-чаты и демо-точки существуют только в этой сессии. Изображения остаются на устройстве и не отправляются AI-сервису.",
-                  "Demo chats and map locations exist only in this session. Camera images remain on your device and are not sent to an AI service.",
+                  "Профиль аты мен аватар түсі аккаунтыңызда сақталады. Чаттар мен карта демо нүктелері осы сессияда ғана. AI құралдары жіберген мәтінді өңдейді; сурет тек келісіміңізден кейін AI өңдеуіне жіберіледі.",
+                  "Имя и цвет аватара сохраняются в аккаунте. Чаты и демо-точки карты — только в этой сессии. AI обрабатывает отправленный текст; фото передаётся AI только после вашего согласия.",
+                  "Your display name and avatar color are saved in your account. Chats and sample map locations last this session only. Submitted text is processed by AI; images are sent for AI processing only with your consent.",
                 ])}
               </p>
               <p>
@@ -1333,38 +1395,22 @@ function Sezim() {
             <>
               <DemoBadge lang={lang} />
               <p>
-                {t(
-                  modal === "login"
-                    ? [
-                        "Бұл интерактивті прототип. Нақты аккаунттар мен кіру әлі іске қосылмаған. Қосымшаны аккаунтсыз зерттеңіз.",
-                        "Это интерактивный прототип. Аккаунты и вход ещё не запущены. Исследуйте приложение без регистрации.",
-                        "This is an interactive prototype. Accounts and sign-in are not live yet. Explore the app without an account.",
-                      ]
-                    : [
-                        "Бұл алдын ала ұсыныс, нақты тапсырыс немесе төлем емес. Қызығушылық білдіру үшін бізге жазыңыз.",
-                        "Это предварительное предложение, не заказ и не оплата. Напишите нам, чтобы выразить интерес.",
-                        "This is a preliminary concept, not an order or payment. Contact us to express your interest.",
-                      ],
-                )}
+                {t([
+                  "Бұл алдын ала ұсыныс, нақты тапсырыс немесе төлем емес. Қызығушылық білдіру үшін бізге жазыңыз.",
+                  "Это предварительное предложение, не заказ и не оплата. Напишите нам, чтобы выразить интерес.",
+                  "This is a preliminary concept, not an order or payment. Contact us to express your interest.",
+                ])}
               </p>
               <button
                 className="button"
                 onClick={() => {
-                  if (modal === "login") {
-                    setModal("app");
-                  } else {
-                    setModal(null);
-                    document
-                      .getElementById("contact")
-                      ?.scrollIntoView({ behavior: reduced ? "instant" : "smooth" });
-                  }
+                  setModal(null);
+                  document
+                    .getElementById("contact")
+                    ?.scrollIntoView({ behavior: reduced ? "instant" : "smooth" });
                 }}
               >
-                {t(
-                  modal === "login"
-                    ? ["Қосымшаны көру", "Открыть приложение", "Explore the app"]
-                    : ["Бізбен байланысу", "Связаться с нами", "Contact the team"],
-                )}
+                {t(["Бізбен байланысу", "Связаться с нами", "Contact the team"])}
                 <ArrowUpRight size={17} />
               </button>
             </>
